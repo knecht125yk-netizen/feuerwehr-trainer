@@ -21,7 +21,7 @@
   let S;
   try { S = Object.assign(defaultState(), JSON.parse(localStorage.getItem(STORE_KEY) || "{}")); }
   catch { S = defaultState(); }
-  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(S));
+  const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch { /* Speicher nicht verfügbar */ } };
 
   // ---------------- Helfer ----------------
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -261,7 +261,12 @@
           </div>
           <div id="fb"></div>
         </main>`;
-      document.getElementById("quit").onclick = () => { if (confirm("Übung beenden? Der Fortschritt dieser Runde geht verloren.")) go("home"); };
+      document.getElementById("quit").onclick = (e) => {
+        const b = e.currentTarget;
+        if (b.dataset.armed) return go("home");
+        b.dataset.armed = "1"; b.textContent = "?"; toast("Nochmal ✕ tippen zum Beenden");
+        setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "✕"; } }, 2500);
+      };
       $app.querySelectorAll(".ans").forEach((b) => b.onclick = () => answer(it, +b.dataset.ai, b));
     }
 
@@ -603,10 +608,13 @@
     bindGo();
     document.getElementById("snd").onchange = (e) => { S.settings.sound = e.target.checked; save(); };
     document.getElementById("vib").onchange = (e) => { S.settings.vibrate = e.target.checked; save(); };
-    document.getElementById("reset").onclick = () => {
-      if (confirm("Wirklich den gesamten Fortschritt löschen?")) { S = defaultState(); save(); go("profile"); }
+    document.getElementById("reset").onclick = (e) => {
+      const b = e.currentTarget;
+      if (b.dataset.armed) { S = defaultState(); save(); toast("Fortschritt gelöscht"); return go("profile"); }
+      b.dataset.armed = "1"; b.textContent = "Wirklich alles löschen? Nochmal tippen";
     };
-    document.getElementById("export").onclick = () => {
+    document.getElementById("export").onclick = async () => {
+      try { await navigator.clipboard.writeText(JSON.stringify(S)); toast("✔ Fortschritt in die Zwischenablage kopiert"); return; } catch { /* Fallback: Datei */ }
       const blob = new Blob([JSON.stringify(S, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = `feuerwehr-trainer-${today()}.json`; a.click();
